@@ -218,6 +218,7 @@ ExecStart=/usr/local/bin/ttyd \\
   /bin/bash -l
 Restart=always
 RestartSec=3
+KillMode=process
 WorkingDirectory=/root
 Environment=HOME=/root
 Environment=TERM=xterm-256color

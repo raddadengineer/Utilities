@@ -81,6 +81,10 @@ function update_script() {
     exit 1
   fi
 
+  NEED_CODE_SERVER_RESTART=0
+  NEED_TTYD_RESTART=0
+  NEED_HERDR_RESTART=0
+
   msg_info "Updating Base System & APT Packages"
   apt-get update &>/dev/null
   apt-get -y upgrade &>/dev/null
@@ -91,7 +95,7 @@ function update_script() {
     curl -fsSL -o /tmp/code-server-install.sh https://code-server.dev/install.sh &>/dev/null
     sh /tmp/code-server-install.sh &>/dev/null || true
     rm -f /tmp/code-server-install.sh
-    systemctl restart code-server@root 2>/dev/null || true
+    NEED_CODE_SERVER_RESTART=1
     msg_ok "Updated Browser IDE (code-server)"
   fi
 
@@ -102,25 +106,37 @@ function update_script() {
       x86_64) TTYD_ARCH="x86_64" ;;
       aarch64|arm64) TTYD_ARCH="aarch64" ;;
     esac
-    curl -fsSL -o /usr/local/bin/ttyd "https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.${TTYD_ARCH}" &>/dev/null
-    chmod +x /usr/local/bin/ttyd
+    curl -fsSL -o /tmp/ttyd.new "https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.${TTYD_ARCH}" &>/dev/null
+    chmod +x /tmp/ttyd.new
+    mv -f /tmp/ttyd.new /usr/local/bin/ttyd
     if grep -qE -- "(-c root:|  login$|  bash$)" /etc/systemd/system/ttyd.service 2>/dev/null; then
       sed -i '/-c root:/d' /etc/systemd/system/ttyd.service
       grep -q -- "-P 5" /etc/systemd/system/ttyd.service || sed -i 's/-W \\/-W \\\n  -P 5 \\/' /etc/systemd/system/ttyd.service
       sed -i -E 's/^  (bash|login)$/  \/bin\/bash -l/' /etc/systemd/system/ttyd.service
       systemctl daemon-reload 2>/dev/null || true
     fi
-    systemctl restart ttyd 2>/dev/null || true
-    systemctl restart ttyd-herdr 2>/dev/null || true
+    if [[ -f /etc/systemd/system/ttyd.service ]] && ! grep -q "^KillMode=" /etc/systemd/system/ttyd.service; then
+      sed -i '/^RestartSec=/a KillMode=process' /etc/systemd/system/ttyd.service
+      systemctl daemon-reload 2>/dev/null || true
+    fi
+    NEED_TTYD_RESTART=1
+    if [[ -f /etc/systemd/system/ttyd-herdr.service ]]; then
+      NEED_HERDR_RESTART=1
+    fi
     msg_ok "Updated Web Terminal (ttyd)"
   fi
 
   msg_info "Updating Agent Multiplexer (herdr)"
-  curl -fsSL -o /tmp/herdr-install.sh https://herdr.dev/install.sh &>/dev/null && \
-    env HERDR_INSTALL_DIR="/usr/local/bin" sh /tmp/herdr-install.sh &>/dev/null && \
-    rm -f /tmp/herdr-install.sh || true
-  if command -v ttyd &>/dev/null && command -v herdr &>/dev/null && [[ ! -f /etc/systemd/system/ttyd-herdr.service ]]; then
-    cat <<EOF >/etc/systemd/system/ttyd-herdr.service
+  HERDR_LOG="/tmp/herdr-install.log"
+  if curl -fsSL -o /tmp/herdr-install.sh https://herdr.dev/install.sh >"$HERDR_LOG" 2>&1 && \
+    env HERDR_INSTALL_DIR="/usr/local/bin" sh /tmp/herdr-install.sh >>"$HERDR_LOG" 2>&1; then
+    rm -f /tmp/herdr-install.sh "$HERDR_LOG"
+  else
+    rm -f /tmp/herdr-install.sh
+  fi
+  if command -v herdr &>/dev/null; then
+    if command -v ttyd &>/dev/null && [[ ! -f /etc/systemd/system/ttyd-herdr.service ]]; then
+      cat <<EOF >/etc/systemd/system/ttyd-herdr.service
 [Unit]
 Description=ttyd - Herdr Agent Multiplexer
 After=network.target
@@ -150,12 +166,16 @@ Environment=PATH=/usr/local/bin:/root/.local/bin:/usr/local/sbin:/usr/sbin:/usr/
 [Install]
 WantedBy=multi-user.target
 EOF
-    systemctl daemon-reload 2>/dev/null || true
-    systemctl enable --now ttyd-herdr.service 2>/dev/null || true
-  elif [[ -f /etc/systemd/system/ttyd-herdr.service ]]; then
-    systemctl restart ttyd-herdr 2>/dev/null || true
+      systemctl daemon-reload 2>/dev/null || true
+      systemctl enable --now ttyd-herdr.service 2>/dev/null || true
+    elif [[ -f /etc/systemd/system/ttyd-herdr.service ]]; then
+      NEED_HERDR_RESTART=1
+    fi
+    msg_ok "Updated Agent Multiplexer (herdr)"
+  else
+    msg_error "Failed to install Agent Multiplexer (herdr) — see ${HERDR_LOG}"
+    tail -n 10 "$HERDR_LOG" 2>/dev/null || true
   fi
-  msg_ok "Updated Agent Multiplexer (herdr)"
 
   if command -v npm &>/dev/null; then
     msg_info "Updating Global NPM Packages (Claude Code, Gemini CLI, Copilot CLI)"
@@ -243,6 +263,15 @@ EOF
   msg_ok "Cleaned up"
 
   msg_ok "Updated $APP LXC"
+  if [[ "$NEED_HERDR_RESTART" -eq 1 ]]; then
+    systemctl restart ttyd-herdr 2>/dev/null || true
+  fi
+  if [[ "$NEED_CODE_SERVER_RESTART" -eq 1 ]]; then
+    systemctl restart code-server@root 2>/dev/null || true
+  fi
+  if [[ "$NEED_TTYD_RESTART" -eq 1 ]]; then
+    systemctl restart ttyd 2>/dev/null || true
+  fi
   exit
 }
 
