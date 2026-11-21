@@ -24,6 +24,7 @@ docker run -d \
   --restart unless-stopped \
   -p 8080:8080 \
   -p 7681:7681 \
+  -p 7682:7682 \
   -e PASSWORD=devbox \
   -v devbox-workspace:/home/devbox/workspace \
   -v devbox-config:/home/devbox/.config \
@@ -35,6 +36,7 @@ docker run -d \
 Access your environment:
 - **Web IDE (VS Code)**: `http://<HOST_IP>:8080` (Password: `devbox`)
 - **Web Terminal (ttyd)**: `http://<HOST_IP>:7681` (Direct unprivileged shell)
+- **Herdr Agent Multiplexer (ttyd)**: `http://<HOST_IP>:7682` (Persistent AI agent terminal sessions)
 
 ---
 
@@ -66,6 +68,7 @@ When running via Docker Compose (`docker-compose.yml`) or `docker run`:
 | **Default User** | `devbox` (UID/GID `1000`) | Unprivileged user with passwordless `sudo` rights |
 | **Web IDE Port** | `8080` | [code-server](https://github.com/coder/code-server) (VS Code in browser) |
 | **Web Terminal Port** | `7681` | [ttyd](https://github.com/tsl0922/ttyd) (Mobile-optimized web CLI) |
+| **Herdr Port** | `7682` | [herdr](https://herdr.dev) via [ttyd](https://github.com/tsl0922/ttyd) (Persistent AI agent multiplexer) |
 | **Healthcheck** | `http://127.0.0.1:8080/healthz` | Monitored by Docker every 30s |
 | **Process Manager** | Supervisor (`supervisord`) | Auto-restarts services and handles graceful shutdown |
 | **Environment Variables** | `PASSWORD=devbox`<br>`TZ=UTC` | Password for Web IDE (set to `none` to disable)<br>Container timezone |
@@ -84,6 +87,7 @@ When running via Docker Compose (`docker-compose.yml`) or `docker run`:
 | **Features** | `nesting=1,keyctl=1` | Required for Docker and container tools |
 | **Web IDE Port** | `8080` | [code-server](https://github.com/coder/code-server) (VS Code in browser) |
 | **Web Terminal Port** | `7681` | [ttyd](https://github.com/tsl0922/ttyd) (Mobile-optimized web CLI) |
+| **Herdr Port** | `7682` | [herdr](https://herdr.dev) via [ttyd](https://github.com/tsl0922/ttyd) (Persistent AI agent multiplexer) |
 | **Default Credentials** | User: `root` / Pass: `devbox` | Changeable in service configs |
 
 ---
@@ -95,6 +99,7 @@ When running via Docker Compose (`docker-compose.yml`) or `docker run`:
 | :--- | :--- | :--- |
 | **[code-server](https://github.com/coder/code-server)** | `code-server` (port 8080) | Full VS Code in the browser accessible at `http://<IP>:8080`, tuned for iPad PWA and mobile touch |
 | **[ttyd](https://github.com/tsl0922/ttyd)** | `ttyd` (port 7681) | Fast, lightweight web-based terminal accessible at `http://<IP>:7681` with mobile canvas rendering, authentication, and dark theme |
+| **[herdr](https://herdr.dev)** | `herdr` (port 7682) | Persistent AI agent terminal multiplexer exposed on its own mobile-optimized `ttyd` port (`http://<IP>:7682`) with background session persistence across disconnects |
 | **Mobile PWA Tuning** | `~/.local/share/code-server/User/settings.json` | Pre-configured with auto-save, word wrap, smooth inertia touch scrolling, and disabled minimap for tablet/phone screens |
 
 #### Pre-installed VS Code Extensions
@@ -112,6 +117,7 @@ When running via Docker Compose (`docker-compose.yml`) or `docker run`:
 | **[Antigravity CLI](https://antigravity.google)** | `agy` | Google's agentic AI coding CLI with subagent orchestration and automated workflows |
 | **[Claude Code](https://github.com/anthropics/claude-code)** | `claude` | Anthropic's agentic terminal assistant for searching codebases, editing files, and running commands |
 | **[Gemini CLI](https://github.com/google-gemini/gemini-cli)** | `gemini` | Google Gemini CLI assistant for terminal-based prompt queries and code generation |
+| **[GitHub Copilot CLI](https://github.com/github/copilot-cli)** | `copilot` | Official GitHub Copilot CLI for terminal command assistance and conversational coding |
 | **[OpenCode](https://opencode.ai)** | `opencode` | AI-native terminal pair programmer and multi-model workflow orchestrator |
 | **[Aider](https://aider.chat)** | `aider` | Git-integrated AI pair programmer for terminal-based interactive editing and auto-commits |
 
@@ -150,7 +156,7 @@ When running via Docker Compose (`docker-compose.yml`) or `docker run`:
 ### 1. PWA Standalone Mode (Add to Home Screen)
 Turn the Web IDE and Web Terminal into dedicated full-screen apps on your iPad or iPhone:
 
-1. Open `http://<CONTAINER_IP>:8080` (IDE) or `http://<CONTAINER_IP>:7681` (CLI) in **Safari**.
+1. Open `http://<CONTAINER_IP>:8080` (IDE), `http://<CONTAINER_IP>:7681` (CLI), or `http://<CONTAINER_IP>:7682` (Herdr) in **Safari**.
 2. Tap the **Share** button (box with upward arrow).
 3. Tap **Add to Home Screen**.
 4. Open the app icon from your Home Screen:
@@ -182,6 +188,7 @@ You can customize the Web Terminal's appearance dynamically or persistently:
 - **Auto-Login**: Enabled on Proxmox xterm.js Web GUI console, standard container TTY, and Web Terminal (`ttyd`).
 - **Web IDE URL**: `http://<CONTAINER_IP>:8080` (Password: `devbox` or container password)
 - **Web Terminal URL**: `http://<CONTAINER_IP>:7681` (Direct root login shell)
+- **Herdr URL**: `http://<CONTAINER_IP>:7682` (Persistent Herdr agent multiplexer)
 
 ### How to Change Credentials
 Inside the container, run:
@@ -233,7 +240,7 @@ The update routine comprehensively upgrades the entire software stack:
 | :--- | :--- | :--- |
 | **Base System & Security** | Ubuntu Noble packages, dependencies | `apt-get update && apt-get -y upgrade` |
 | **Container & Runtimes** | Docker CE, Docker Compose, Node.js 20, Python 3 | Managed via official APT repositories |
-| **Web Services** | [code-server](https://github.com/coder/code-server) (port 8080)<br>[ttyd](https://github.com/tsl0922/ttyd) (port 7681) | Upstream installer script & binary refresh + service restarts |
-| **AI Coding Agents** | [Claude Code](https://github.com/anthropics/claude-code)<br>[Gemini CLI](https://github.com/google-gemini/gemini-cli)<br>[Aider](https://aider.chat)<br>[Antigravity CLI](https://antigravity.google) (`agy`)<br>[OpenCode](https://opencode.ai) | `npm update -g`<br>`npm update -g`<br>`pipx upgrade-all`<br>Official `agy` installer<br>`opencode upgrade` |
+| **Web Services** | [code-server](https://github.com/coder/code-server) (port 8080)<br>[ttyd](https://github.com/tsl0922/ttyd) (port 7681)<br>[herdr](https://herdr.dev) (port 7682) | Upstream installer script & binary refresh + service restarts |
+| **AI Coding Agents** | [Claude Code](https://github.com/anthropics/claude-code)<br>[Gemini CLI](https://github.com/google-gemini/gemini-cli)<br>[GitHub Copilot CLI](https://github.com/github/copilot-cli)<br>[Aider](https://aider.chat)<br>[Antigravity CLI](https://antigravity.google) (`agy`)<br>[OpenCode](https://opencode.ai) | `npm update -g`<br>`npm update -g`<br>`npm update -g`<br>`pipx upgrade-all`<br>Official `agy` installer<br>`opencode upgrade` |
 | **Modern CLI Stack** | [uv](https://astral.sh/uv)<br>[GitHub CLI](https://cli.github.com/) (`gh`)<br>[micro](https://micro-editor.github.io/)<br>[eza](https://github.com/eza-community/eza), [bat](https://github.com/sharkdp/bat), [ripgrep](https://github.com/BurntSushi/ripgrep), [fd](https://github.com/sharkdp/fd), [zoxide](https://github.com/ajeetdsouza/zoxide), [fzf](https://github.com/junegunn/fzf), [btop](https://github.com/aristocratos/btop)<br>[zellij](https://zellij.dev/)<br>[lazydocker](https://github.com/jesseduffield/lazydocker)<br>[lazygit](https://github.com/jesseduffield/lazygit)<br>[Starship](https://starship.rs/) | `uv self update`<br>APT repository<br>APT / upstream<br>APT repositories<br><br>GitHub release binary<br>Upstream installer script<br>GitHub release binary<br>Upstream installer script |
 | **System Hygiene** | Package cache & unused dependencies | `apt-get autoremove && apt-get autoclean` |

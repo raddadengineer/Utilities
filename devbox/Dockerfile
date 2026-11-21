@@ -99,7 +99,7 @@ RUN curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /
 RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
     apt-get install -y --no-install-recommends nodejs && \
     rm -rf /var/lib/apt/lists/* && \
-    npm install -g @anthropic-ai/claude-code @google/gemini-cli && \
+    npm install -g @anthropic-ai/claude-code @google/gemini-cli @github/copilot && \
     env PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install aider-chat && \
     (curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir /usr/local/bin || true) && \
     (curl -fsSL https://opencode.ai/install | bash || true) && \
@@ -119,6 +119,9 @@ RUN ARCH=$(uname -m) && \
 
 # Step 8: Browser IDE (code-server)
 RUN curl -fsSL https://code-server.dev/install.sh | sh
+
+# Step 9: Agent Terminal Multiplexer (herdr)
+RUN curl -fsSL https://herdr.dev/install.sh | env HERDR_INSTALL_DIR="/usr/local/bin" sh
 
 # Configure user profile, extensions, and iPad/PWA settings for devbox user
 RUN su - devbox -c 'mkdir -p /home/devbox/.local/share/code-server/User /home/devbox/.config/code-server /home/devbox/workspace && \
@@ -183,7 +186,7 @@ RUN chmod +x /usr/local/bin/entrypoint.sh && \
 USER devbox
 WORKDIR /home/devbox/workspace
 
-EXPOSE 8080 7681
+EXPOSE 8080 7681 7682
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD curl -fsSL http://127.0.0.1:8080/healthz || exit 1

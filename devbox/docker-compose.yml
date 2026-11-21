@@ -9,6 +9,7 @@ services:
     ports:
       - "8080:8080"  # Web IDE (code-server)
       - "7681:7681"  # Web Terminal (ttyd)
+      - "7682:7682"  # Herdr Agent Multiplexer (ttyd)
     environment:
       # Password for Web IDE (code-server). Set to "none" to disable password
       - PASSWORD=devbox

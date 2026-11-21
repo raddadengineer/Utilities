@@ -111,11 +111,55 @@ function update_script() {
       systemctl daemon-reload 2>/dev/null || true
     fi
     systemctl restart ttyd 2>/dev/null || true
+    systemctl restart ttyd-herdr 2>/dev/null || true
     msg_ok "Updated Web Terminal (ttyd)"
   fi
 
+  msg_info "Updating Agent Multiplexer (herdr)"
+  curl -fsSL -o /tmp/herdr-install.sh https://herdr.dev/install.sh &>/dev/null && \
+    env HERDR_INSTALL_DIR="/usr/local/bin" sh /tmp/herdr-install.sh &>/dev/null && \
+    rm -f /tmp/herdr-install.sh || true
+  if command -v ttyd &>/dev/null && command -v herdr &>/dev/null && [[ ! -f /etc/systemd/system/ttyd-herdr.service ]]; then
+    cat <<EOF >/etc/systemd/system/ttyd-herdr.service
+[Unit]
+Description=ttyd - Herdr Agent Multiplexer
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/ttyd \\
+  -p 7682 \\
+  -W \\
+  -P 5 \\
+  -t titleFixed=Herdr \\
+  -t fontSize=15 \\
+  -t rendererType=canvas \\
+  -t disableLeaveAlert=true \\
+  -t 'theme={"background": "#181825", "foreground": "#cdd6f4", "cursor": "#f5e0dc", "selectionBackground": "#585b70"}' \\
+  /usr/local/bin/herdr
+Restart=always
+RestartSec=3
+KillMode=process
+WorkingDirectory=/root
+Environment=HOME=/root
+Environment=SHELL=/bin/bash
+Environment=TERM=xterm-256color
+Environment=COLORTERM=truecolor
+Environment=PATH=/usr/local/bin:/root/.local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    systemctl daemon-reload 2>/dev/null || true
+    systemctl enable --now ttyd-herdr.service 2>/dev/null || true
+  elif [[ -f /etc/systemd/system/ttyd-herdr.service ]]; then
+    systemctl restart ttyd-herdr 2>/dev/null || true
+  fi
+  msg_ok "Updated Agent Multiplexer (herdr)"
+
   if command -v npm &>/dev/null; then
-    msg_info "Updating Global NPM Packages (Claude Code, Gemini CLI)"
+    msg_info "Updating Global NPM Packages (Claude Code, Gemini CLI, Copilot CLI)"
+    npm install -g @anthropic-ai/claude-code @google/gemini-cli @github/copilot &>/dev/null || true
     npm update -g &>/dev/null || true
     msg_ok "Updated Global NPM Packages"
   fi
@@ -128,28 +172,34 @@ function update_script() {
 
   if command -v pipx &>/dev/null; then
     msg_info "Updating pipx Packages (Aider)"
+    if ! command -v aider &>/dev/null; then
+      env PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install aider-chat &>/dev/null || true
+    fi
     env PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx upgrade-all &>/dev/null || true
     msg_ok "Updated pipx Packages"
   fi
 
-  if command -v agy &>/dev/null; then
-    msg_info "Updating Antigravity CLI (agy)"
-    curl -fsSL -o /tmp/agy-install.sh https://antigravity.google/cli/install.sh &>/dev/null && \
-      bash /tmp/agy-install.sh --dir /usr/local/bin &>/dev/null && \
-      rm -f /tmp/agy-install.sh || true
-    msg_ok "Updated Antigravity CLI"
-  fi
+  msg_info "Updating Antigravity CLI (agy)"
+  curl -fsSL -o /tmp/agy-install.sh https://antigravity.google/cli/install.sh &>/dev/null && \
+    bash /tmp/agy-install.sh --dir /usr/local/bin &>/dev/null && \
+    rm -f /tmp/agy-install.sh || true
+  msg_ok "Updated Antigravity CLI"
 
+  msg_info "Updating OpenCode"
   if command -v opencode &>/dev/null; then
-    msg_info "Updating OpenCode"
     opencode upgrade &>/dev/null || {
       curl -fsSL -o /tmp/opencode-install.sh https://opencode.ai/install &>/dev/null && \
         bash /tmp/opencode-install.sh &>/dev/null && \
         rm -f /tmp/opencode-install.sh && \
         ln -sf /root/.opencode/bin/opencode /usr/local/bin/opencode || true
     }
-    msg_ok "Updated OpenCode"
+  else
+    curl -fsSL -o /tmp/opencode-install.sh https://opencode.ai/install &>/dev/null && \
+      bash /tmp/opencode-install.sh &>/dev/null && \
+      rm -f /tmp/opencode-install.sh && \
+      ln -sf /root/.opencode/bin/opencode /usr/local/bin/opencode || true
   fi
+  msg_ok "Updated OpenCode"
 
   if command -v lazydocker &>/dev/null; then
     msg_info "Updating lazydocker"
@@ -215,11 +265,15 @@ function description() {
     <a href='http://${IP}:7681' target='_blank' rel='noopener noreferrer'>
       <img src='https://img.shields.io/badge/%F0%9F%92%BB_Terminal-Port_7681-2ea043?style=for-the-badge' alt='Web Terminal' />
     </a>
+    <a href='http://${IP}:7682' target='_blank' rel='noopener noreferrer'>
+      <img src='https://img.shields.io/badge/%F0%9F%90%91_Herdr-Port_7682-7c3aed?style=for-the-badge' alt='Herdr' />
+    </a>
   </p>
 
   <p style='margin: 6px 0; font-size: 13px;'>
     <strong>Web IDE:</strong> <a href='http://${IP}:8080' target='_blank'>http://${IP}:8080</a><br/>
     <strong>Web Terminal:</strong> <a href='http://${IP}:7681' target='_blank'>http://${IP}:7681</a><br/>
+    <strong>Herdr:</strong> <a href='http://${IP}:7682' target='_blank'>http://${IP}:7682</a><br/>
     <strong>Default Credentials:</strong> User: <code>root</code> &nbsp;|&nbsp; Password: <code>${CODE_PW:-devbox}</code>
   </p>
 
@@ -247,9 +301,10 @@ msg_ok "Completed Successfully!\n"
 echo -e "${APP} Services:
   - Web IDE:      ${BL}http://${IP}:8080${CL} (Password: ${GN}${CODE_PW:-devbox}${CL})
   - Web Terminal: ${BL}http://${IP}:7681${CL}
+  - Herdr:        ${BL}http://${IP}:7682${CL}
 
 📱 iPad / Mobile PWA Setup:
-   1. Open ${BL}http://${IP}:8080${CL} (IDE) or ${BL}http://${IP}:7681${CL} (CLI) in Safari.
+   1. Open ${BL}http://${IP}:8080${CL} (IDE), ${BL}http://${IP}:7681${CL} (CLI), or ${BL}http://${IP}:7682${CL} (Herdr) in Safari.
    2. Tap the Share button (square with arrow up).
    3. Select 'Add to Home Screen'.
    4. Devbox launches full-screen as a standalone app!

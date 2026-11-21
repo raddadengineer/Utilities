@@ -128,6 +128,7 @@ msg_ok "Installed Node.js"
 msg_info "Installing AI Agents"
 $STD npm install -g @anthropic-ai/claude-code
 $STD npm install -g @google/gemini-cli
+$STD npm install -g @github/copilot
 $STD pipx ensurepath
 $STD env PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install aider-chat
 $STD curl -fsSL -o /tmp/agy-install.sh https://antigravity.google/cli/install.sh
@@ -228,6 +229,46 @@ EOF
 $STD systemctl daemon-reload
 $STD systemctl enable --now ttyd.service
 msg_ok "Installed Web Terminal (ttyd)"
+
+msg_info "Installing Agent Multiplexer (herdr)"
+$STD curl -fsSL -o /tmp/herdr-install.sh https://herdr.dev/install.sh
+$STD env HERDR_INSTALL_DIR="/usr/local/bin" sh /tmp/herdr-install.sh
+rm -f /tmp/herdr-install.sh
+
+cat <<EOF >/etc/systemd/system/ttyd-herdr.service
+[Unit]
+Description=ttyd - Herdr Agent Multiplexer
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/ttyd \\
+  -p 7682 \\
+  -W \\
+  -P 5 \\
+  -t titleFixed=Herdr \\
+  -t fontSize=15 \\
+  -t rendererType=canvas \\
+  -t disableLeaveAlert=true \\
+  -t 'theme={"background": "#181825", "foreground": "#cdd6f4", "cursor": "#f5e0dc", "selectionBackground": "#585b70"}' \\
+  /usr/local/bin/herdr
+Restart=always
+RestartSec=3
+KillMode=process
+WorkingDirectory=/root
+Environment=HOME=/root
+Environment=SHELL=/bin/bash
+Environment=TERM=xterm-256color
+Environment=COLORTERM=truecolor
+Environment=PATH=/usr/local/bin:/root/.local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+$STD systemctl daemon-reload
+$STD systemctl enable --now ttyd-herdr.service
+msg_ok "Installed Agent Multiplexer (herdr)"
 
 msg_info "Installing Resource Monitor (btop) & Prompt (Starship)"
 $STD apt-get install -y btop
