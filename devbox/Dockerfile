@@ -116,6 +116,9 @@ RUN ARCH=$(uname -m) && \
     esac && \
     curl -fsSL -o /usr/local/bin/ttyd "https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.${TTYD_ARCH}" && \
     chmod +x /usr/local/bin/ttyd
+COPY scripts/build-ttyd-index.py /usr/local/bin/build-ttyd-index.py
+RUN chmod +x /usr/local/bin/build-ttyd-index.py && \
+    python3 /usr/local/bin/build-ttyd-index.py /usr/local/bin/ttyd /usr/local/share/ttyd/index.html
 
 # Step 8: Browser IDE (code-server)
 RUN curl -fsSL https://code-server.dev/install.sh | sh

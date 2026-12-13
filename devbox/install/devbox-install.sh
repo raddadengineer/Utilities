@@ -200,6 +200,310 @@ esac
 $STD curl -fsSL -o /usr/local/bin/ttyd "https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.${TTYD_ARCH}"
 $STD chmod +x /usr/local/bin/ttyd
 
+python3 - <<'PY'
+import os
+import sys
+import zlib
+from pathlib import Path
+
+MARKER = "<!-- devbox-osc52-clipboard -->"
+OSC52_SNIPPET = """<!-- devbox-osc52-clipboard -->
+<script>
+(function () {
+  if (window.__devboxOsc52Installed) return;
+  window.__devboxOsc52Installed = true;
+
+  var currentTerm = null;
+  var hookedTerms = typeof WeakSet === 'function' ? new WeakSet() : null;
+  var pendingText = null;
+  var hideTimer = null;
+  var inExecCopy = false;
+  var toastBtn = null;
+
+  function decodeBase64Utf8(b64) {
+    var clean = b64.replace(/\\s+/g, '');
+    if (!clean || clean === '?') return null;
+    var bin = atob(clean);
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+    if (typeof TextDecoder === 'function') {
+      return new TextDecoder('utf-8').decode(bytes);
+    }
+    return bin;
+  }
+
+  function hasActiveSelection() {
+    try {
+      if (currentTerm && typeof currentTerm.hasSelection === 'function' && currentTerm.hasSelection()) {
+        return true;
+      }
+      if (typeof window.getSelection === 'function') {
+        var sel = window.getSelection();
+        if (sel && String(sel.toString()).length > 0) {
+          return true;
+        }
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  function focusTerminal() {
+    try {
+      if (currentTerm && typeof currentTerm.focus === 'function') {
+        currentTerm.focus();
+      }
+    } catch (_) {}
+  }
+
+  function hideToast() {
+    if (hideTimer) {
+      clearTimeout(hideTimer);
+      hideTimer = null;
+    }
+    if (toastBtn && toastBtn.parentNode) {
+      toastBtn.parentNode.removeChild(toastBtn);
+    }
+    toastBtn = null;
+  }
+
+  function copyViaExecCommand(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    ta.style.top = '0';
+    ta.style.opacity = '0';
+    ta.style.fontSize = '16px';
+    inExecCopy = true;
+    try {
+      document.body.appendChild(ta);
+      ta.focus({ preventScroll: true });
+      ta.select();
+      if (typeof ta.setSelectionRange === 'function') {
+        ta.setSelectionRange(0, text.length);
+      }
+      return Boolean(document.execCommand && document.execCommand('copy'));
+    } catch (_) {
+      return false;
+    } finally {
+      inExecCopy = false;
+      if (ta.parentNode) {
+        ta.parentNode.removeChild(ta);
+      }
+      focusTerminal();
+    }
+  }
+
+  function showCopyFallbackButton(text) {
+    pendingText = text;
+    if (!document.body) return;
+    hideToast();
+
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'devbox-osc52-copy-btn';
+    btn.textContent = 'Copy to clipboard (' + text.length + ' chars)';
+    btn.style.position = 'fixed';
+    btn.style.right = '16px';
+    btn.style.bottom = '16px';
+    btn.style.zIndex = '2147483647';
+    btn.style.padding = '8px 14px';
+    btn.style.borderRadius = '8px';
+    btn.style.border = '1px solid #585b70';
+    btn.style.background = '#1e1e2e';
+    btn.style.color = '#cdd6f4';
+    btn.style.fontFamily = 'system-ui, -apple-system, sans-serif';
+    btn.style.fontSize = '13px';
+    btn.style.fontWeight = '600';
+    btn.style.cursor = 'pointer';
+    btn.style.boxShadow = '0 4px 16px rgba(0, 0, 0, 0.4)';
+
+    btn.addEventListener('click', function () {
+      var val = pendingText;
+      if (val === null) {
+        hideToast();
+        return;
+      }
+      var copied = false;
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function' && window.isSecureContext) {
+        navigator.clipboard.writeText(val).then(function () {
+          pendingText = null;
+          hideToast();
+          focusTerminal();
+        }, function () {
+          if (copyViaExecCommand(val)) {
+            pendingText = null;
+            hideToast();
+          }
+        });
+        return;
+      }
+      copied = copyViaExecCommand(val);
+      if (copied) {
+        pendingText = null;
+        hideToast();
+      }
+    });
+
+    document.body.appendChild(btn);
+    toastBtn = btn;
+    hideTimer = setTimeout(function () {
+      hideToast();
+    }, 10000);
+  }
+
+  function writeClipboardText(text) {
+    if (!text) return;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function' && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function () {
+        pendingText = null;
+        hideToast();
+      }, function () {
+        if (copyViaExecCommand(text)) {
+          pendingText = null;
+          hideToast();
+        } else {
+          showCopyFallbackButton(text);
+        }
+      });
+      return;
+    }
+    if (copyViaExecCommand(text)) {
+      pendingText = null;
+      hideToast();
+    } else {
+      showCopyFallbackButton(text);
+    }
+  }
+
+  function attachOsc52(term) {
+    if (!term || !term.parser || typeof term.parser.registerOscHandler !== 'function') {
+      return;
+    }
+    currentTerm = term;
+    if (hookedTerms) {
+      if (hookedTerms.has(term)) return;
+      hookedTerms.add(term);
+    } else {
+      if (term.__devboxOsc52Hooked) return;
+      term.__devboxOsc52Hooked = true;
+    }
+
+    term.parser.registerOscHandler(52, function (data) {
+      if (typeof data !== 'string') return true;
+      var sep = data.indexOf(';');
+      if (sep === -1) return true;
+      var payload = data.slice(sep + 1);
+      if (!payload || payload.trim() === '?') return true;
+      try {
+        var decoded = decodeBase64Utf8(payload);
+        if (decoded) {
+          writeClipboardText(decoded);
+        }
+      } catch (_) {}
+      return true;
+    });
+  }
+
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('copy', function (e) {
+      if (inExecCopy || pendingText === null || hasActiveSelection()) {
+        return;
+      }
+      if (e && e.clipboardData && typeof e.clipboardData.setData === 'function') {
+        e.preventDefault();
+        e.clipboardData.setData('text/plain', pendingText);
+        pendingText = null;
+        hideToast();
+      }
+    });
+  }
+
+  var termVal = window.term;
+  if (termVal) {
+    attachOsc52(termVal);
+  }
+
+  try {
+    Object.defineProperty(window, 'term', {
+      configurable: true,
+      enumerable: true,
+      get: function () {
+        return termVal;
+      },
+      set: function (v) {
+        termVal = v;
+        attachOsc52(v);
+      }
+    });
+  } catch (_) {
+    var attempts = 0;
+    var poll = setInterval(function () {
+      attempts++;
+      if (window.term) {
+        attachOsc52(window.term);
+        clearInterval(poll);
+      } else if (attempts > 200) {
+        clearInterval(poll);
+      }
+    }, 50);
+  }
+})();
+</script>"""
+
+ttyd_bin = Path("/usr/local/bin/ttyd")
+output_path = Path("/usr/local/share/ttyd/index.html")
+tmp_path = output_path.with_name(f"{output_path.name}.new")
+
+data = ttyd_bin.read_bytes()
+magic = b"\x1f\x8b\x08"
+pos = 0
+html = None
+while True:
+    idx = data.find(magic, pos)
+    if idx == -1:
+        break
+    try:
+        decomp = zlib.decompressobj(16 + zlib.MAX_WBITS)
+        out = decomp.decompress(data[idx:]) + decomp.flush()
+        if (
+            decomp.eof
+            and out.startswith(b"<!DOCTYPE html>")
+            and b"window.term" in out
+            and b"</body>" in out
+        ):
+            html = out.decode("utf-8")
+            break
+    except (zlib.error, UnicodeDecodeError):
+        pass
+    pos = idx + 1
+
+if html is None:
+    print(f"could not locate embedded index.html in {ttyd_bin}", file=sys.stderr)
+    sys.exit(1)
+
+if MARKER not in html:
+    head, sep, tail = html.rpartition("</body>")
+    if not sep:
+        print("embedded index.html does not contain a </body> tag", file=sys.stderr)
+        sys.exit(1)
+    html = f"{head}{OSC52_SNIPPET}\n{sep}{tail}"
+
+output_path.parent.mkdir(parents=True, exist_ok=True)
+os.chmod(output_path.parent, 0o755)
+try:
+    tmp_path.write_text(html, encoding="utf-8")
+    os.chmod(tmp_path, 0o644)
+    os.replace(tmp_path, output_path)
+except Exception:
+    if tmp_path.exists():
+        tmp_path.unlink(missing_ok=True)
+    raise
+PY
+
 cat <<EOF >/etc/systemd/system/ttyd.service
 [Unit]
 Description=ttyd - Web Terminal
@@ -210,6 +514,7 @@ Type=simple
 ExecStart=/usr/local/bin/ttyd \\
   -p 7681 \\
   -W \\
+  -I /usr/local/share/ttyd/index.html \\
   -P 5 \\
   -t fontSize=15 \\
   -t rendererType=canvas \\
@@ -246,6 +551,7 @@ Type=simple
 ExecStart=/usr/local/bin/ttyd \\
   -p 7682 \\
   -W \\
+  -I /usr/local/share/ttyd/index.html \\
   -P 5 \\
   -t titleFixed=Herdr \\
   -t fontSize=15 \\

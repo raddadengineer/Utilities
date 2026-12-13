@@ -177,6 +177,7 @@ You can customize the Web Terminal's appearance dynamically or persistently:
   * `fontSize=15`: Crisp, legible default for mobile viewports.
   * `rendererType=canvas`: Uses HTML5 2D canvas instead of WebGL, reducing memory consumption and preventing iOS Safari WebKit tab reloads.
   * `theme={...}`: High-contrast modern dark palette with clean cursor visibility.
+  * `-I /usr/local/share/ttyd/index.html` (OSC 52 Clipboard Bridge): Patches `ttyd`'s embedded frontend so OSC 52 copy sequences from **Herdr** (and pane apps) copy out to your local clipboard automatically on Chrome/Firefox/Edge over both HTTP and HTTPS, with a floating one-tap `Copy to clipboard` button or `⌘C`/`Ctrl+C` fallback on Safari/iPadOS.
 * **Auto-Launch Zellij**: To have `ttyd` automatically attach to a persistent Zellij session on connect, edit `/etc/systemd/system/ttyd.service` and replace `/bin/bash -l` with `zellij attach -c devbox`.
 
 ---
